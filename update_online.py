@@ -30,6 +30,7 @@ PUBLIC.mkdir(exist_ok=True)
 SOURCE_URL = "https://www.footballwebpages.co.uk/southern-football-league-division-one-south/match-grid"
 FIXTURES_BASE_URL = "https://www.footballwebpages.co.uk/southern-football-league-division-one-south/fixtures-results"
 LEAGUE_SOURCE_URL = "https://www.tivvyarchive.co.uk/season.php?year=2026"
+OFFICIAL_LEAGUE_TABLE_URL = "https://slc-www.southern-football-league.co.uk/tables/div-one-south"
 
 CODES = ["BAR","BID","BIS","BRI","DOR","EXM","FAL","HAR","HUN","LAR","MEL","PAU","POR","SHA","SLI","SPO","SWI","TIV","WES","WEY","WIL","WOR"]
 NAMES = {
@@ -190,6 +191,33 @@ def parse_league_table(page: str) -> list[dict]:
     if len(out) != len(CODES) or {r["pos"] for r in out} != set(range(1, len(CODES) + 1)):
         raise RuntimeError("League table is incomplete")
     return sorted(out, key=lambda x: x["pos"])
+
+
+def parse_official_league_table(page: str) -> list[dict]:
+    """Accept only the complete official Division One South table."""
+    soup = BeautifulSoup(page, "html.parser")
+    names = {"rank":"pos","team":"team","gp":"p","w":"w","d":"d","l":"l","gf":"gf","ga":"ga","gd":"gd","p":"pts"}
+    required = set(names.values())
+    for table in soup.find_all("table"):
+        first = table.find("tr")
+        if first is None:
+            continue
+        headers = [names.get(clean_text(c.get_text()).lower()) for c in first.find_all(["td","th"])]
+        if not required.issubset(headers):
+            continue
+        rows = []
+        for tr in table.find_all("tr")[1:]:
+            cells = [clean_text(c.get_text(" ", strip=True)) for c in tr.find_all(["td","th"])]
+            if len(cells) != len(headers):
+                continue
+            row = {k: cells[headers.index(k)] for k in required}
+            row["team"] = ALIASES.get(row["team"], row["team"])
+            for k in required - {"team"}:
+                row[k] = int(row[k])
+            rows.append(row)
+        if len(rows) == 22 and {r["team"] for r in rows} == set(NAMES.values()) and {r["pos"] for r in rows} == set(range(1,23)):
+            return sorted(rows, key=lambda r:r["pos"])
+    raise RuntimeError("Official Division One South standings not found or incomplete")
 
 
 def load_previous() -> dict:
@@ -417,13 +445,20 @@ def main() -> int:
         if not results:
             return 1
 
+    league_source = OFFICIAL_LEAGUE_TABLE_URL
     try:
-        league = parse_league_table(get(LEAGUE_SOURCE_URL))
+        league = parse_official_league_table(get(OFFICIAL_LEAGUE_TABLE_URL))
     except Exception as exc:
-        print(f"League table update failed: {exc}", file=sys.stderr)
-        league = []
+        print(f"Official league table unavailable: {exc}", file=sys.stderr)
+        league_source = LEAGUE_SOURCE_URL
+        try:
+            league = parse_league_table(get(LEAGUE_SOURCE_URL))
+        except Exception as exc:
+            print(f"League table update failed: {exc}", file=sys.stderr)
+            league = []
     if not league:
         league = prev.get("leagueTable", [])
+        league_source = prev.get("leagueSource", "previous data")
 
     results = apply_verified_results(results)
     results = add_published_tivvy_finals(results)
@@ -469,7 +504,7 @@ def main() -> int:
         "leagueTable":league,
         "updated":datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
         "source":SOURCE_URL,
-        "leagueSource":("editor-verified 11 Nov 2026 official standings" if verified_standings_used else LEAGUE_SOURCE_URL),
+        "leagueSource":("editor-verified 11 Nov 2026 official standings" if verified_standings_used else league_source),
         "leagueReconciledResultDates":advanced_dates,
         "verifiedLeagueSnapshotAsOf":("2026-11-11" if verified_standings_used else None),
     }

@@ -1,0 +1,85 @@
+name: Southern League Division One South API audit
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/southern-league-api-audit.yml'
+  schedule:
+    - cron: '37 8 * * *'
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - name: Compare official API results to existing verified feed
+        run: |
+          python - <<'PY'
+          import json, requests, datetime, re
+          from pathlib import Path
+          from update_online import ALIASES,NAMES
+          headers={"Accept":"application/json","X-TENANT-ID":"sfl","Origin":"https://www.southern-football-league.co.uk","Referer":"https://www.southern-football-league.co.uk/live","User-Agent":"TivvyLeagueAudit/1.0"}
+          url="https://api.southern-football-league.co.uk/matches"
+          today=datetime.date.today()
+          feed=requests.get("https://nickabull.github.io/Tiverton-Town-Get-Results/data.json",timeout=30)
+          feed.raise_for_status()
+          data=feed.json()
+          clubs=set(NAMES.values())
+          def canon(s):
+              return ALIASES.get(s,s)
+          def team(m,side):
+              t=m.get(side+"Team") or {}
+              return canon((t.get("fullName") or t.get("shortName") or m.get(side+"TeamName") or "").strip())
+          expected={(m["date"],canon(m["home"]),canon(m["away"])):m["score"] for m in data["results"]}
+          days=sorted({k[0] for k in expected if k[0]>= (today-datetime.timedelta(days=7)).isoformat()})
+          found={}
+          issues=[]
+          fixtures=[]
+          unclassified=[]
+          for day in days:
+              response=requests.get(url,headers=headers,params={"withEvents":"1","period":"Custom","startDate":day+"T00:00:00.000Z","endDate":day+"T23:59:59.999Z","limit":"100","status":"any"},timeout=30)
+              response.raise_for_status()
+              payload=response.json()
+              items=payload.get("items")
+              if not isinstance(items,list) or len(items)>=100:
+                  issues.append("Missing or possibly truncated API response: "+day)
+                  continue
+              for m in items:
+                  h,a=team(m,"home"),team(m,"away")
+                  if h not in clubs or a not in clubs: continue
+                  label=" ".join(json.dumps(m.get(k,"")) for k in ("competition","competitionName","competitionTitle","league")).lower()
+                  if not ("one" in label and "south" in label):
+                      unclassified.append({"date":day,"home":h,"away":a,"label":label,"id":m.get("_id")})
+                      continue
+                  if "central" in label or "premier" in label: continue
+                  status=str(m.get("status",""))
+                  score=(m.get("score") or {}).get("current") or {}
+                  item=dict(date=day,home=h,away=a,status=status,score=score,id=m.get("_id") or m.get("id"))
+                  fixtures.append(item)
+                  if re.sub(r"[^a-z]","",status.lower()) not in ("fulltime","finished","ft"): continue
+                  if type(score.get("home")) is not int or type(score.get("away")) is not int:
+                      issues.append("Invalid FT score: "+str(item));continue
+                  k=(day,h,a)
+                  if k in found: issues.append("Duplicate official fixture: "+str(k))
+                  found[k]=f'{score["home"]}-{score["away"]}'
+          recent={k:v for k,v in expected.items() if k[0] in days}
+          for k,v in recent.items():
+              if found.get(k)!=v: issues.append(f"{k}: feed={v}, official={found.get(k)}")
+          for k,v in found.items():
+              if k not in recent: issues.append(f"Missing from published feed: {k} {v}")
+          if not recent: issues.append("No recent completed fixtures available to test")
+          report=dict(status="PASS" if not issues else "REVIEW",competition="Southern League Division One South",season="2026/27",readOnly=True,dates=days,expected=len(recent),official=len(found),issues=issues,fixtures=fixtures,unclassified=unclassified)
+          Path("southern-league-api-audit.json").write_text(json.dumps(report,indent=2))
+          print(json.dumps(report,indent=2))
+          if issues: raise SystemExit("Review required; no production write attempted")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: southern-league-api-audit
+          path: southern-league-api-audit.json

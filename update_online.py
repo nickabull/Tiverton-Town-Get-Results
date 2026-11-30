@@ -492,6 +492,20 @@ def main() -> int:
             league = approved_rows
             verified_standings_used = True
             print("Approved 11 Nov league standings applied; auto-expires with next league result")
+    # Narrow, independently checked correction for the 28 Nov source lag.
+    # Apply only to the exact old values and exact confirmed match score.
+    # The full publication gate still checks every club and every statistic.
+    if league_source == LEAGUE_SOURCE_URL:
+        by_team = {ALIASES.get(x["team"], x["team"]): x for x in league}
+        wor, sha = by_team.get("Worcester Raiders"), by_team.get("Shaftesbury")
+        confirmed = any(x["date"] == "2026-11-28" and x["home"] == "Worcester Raiders"
+                        and x["away"] == "Shaftesbury" and x["score"] == "1-3" for x in results)
+        if confirmed and wor and sha and (wor.get("p"), wor.get("ga"), wor.get("gd"),
+                sha.get("p"), sha.get("gf"), sha.get("gd")) == (22,29,-9,20,30,-16):
+            wor.update(ga=30, gd=-10)
+            sha.update(gf=31, gd=-15)
+            league_source += " (28 Nov correction cross-checked against FWP final score and standings)"
+            print("Applied verified 28 Nov Worcester/Shaftesbury source-lag correction")
     results.sort(key=lambda x: (x.get("date") or "0000-00-00", x.get("home", ""), x.get("away", "")), reverse=True)
     results = sorted(results, key=lambda x: x.get("away", ""))
     results = sorted(results, key=lambda x: x.get("home", ""))

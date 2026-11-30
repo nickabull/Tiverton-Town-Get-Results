@@ -36,7 +36,7 @@ jobs:
               t=m.get(side+"Team") or {}
               return canon((t.get("fullName") or t.get("shortName") or m.get(side+"TeamName") or "").strip())
           expected={(m["date"],canon(m["home"]),canon(m["away"])):m["score"] for m in data["results"]}
-          days=sorted({k[0] for k in expected if k[0]>= (today-datetime.timedelta(days=7)).isoformat()})
+          days=[(today-datetime.timedelta(days=i)).isoformat() for i in range(7,-1,-1)]
           found={}
           issues=[]
           fixtures=[]
@@ -71,7 +71,9 @@ jobs:
           for k,v in recent.items():
               if found.get(k)!=v: issues.append(f"{k}: feed={v}, official={found.get(k)}")
           for k,v in found.items():
-              if k not in recent: issues.append(f"Missing from published feed: {k} {v}")
+              if k not in recent:
+                  paired=[(old,score) for old,score in expected.items() if old[1:]==k[1:]]
+                  issues.append(f"Missing from published feed: {k} {v}; same pairing elsewhere: {paired}")
           if not recent: issues.append("No recent completed fixtures available to test")
           report=dict(status="PASS" if not issues else "REVIEW",competition="Southern League Division One South",season="2026/27",readOnly=True,dates=days,expected=len(recent),official=len(found),issues=issues,fixtures=fixtures,unclassified=unclassified)
           Path("southern-league-api-audit.json").write_text(json.dumps(report,indent=2))

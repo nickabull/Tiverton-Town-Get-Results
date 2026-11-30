@@ -40,6 +40,60 @@ jobs:
       - name: Fetch results and build downloads
         run: python update_online.py
 
+      - name: Verify matrix against standings before publication
+        run: |
+          python - <<'PY'
+          import json, re, hashlib, os
+          from pathlib import Path
+          from update_online import ALIASES, NAMES
+          path = Path("public/data.json")
+          data = json.loads(path.read_text())
+          clubs = set(NAMES.values())
+          totals = {c: dict(p=0,w=0,d=0,l=0,gf=0,ga=0,gd=0,pts=0) for c in clubs}
+          seen = set()
+          errors = []
+          dates = []
+          for m in data["results"]:
+              h,a = (ALIASES.get(m[k],m[k]) for k in ("home","away"))
+              s = re.fullmatch(r"(\d+)\s*-\s*(\d+)",m["score"])
+              day = m.get("date","")
+              if h not in clubs or a not in clubs or h == a or (h,a) in seen or not s or not re.fullmatch(r"\d{4}-\d{2}-\d{2}",day):
+                  errors.append(f"Invalid or duplicate result: {m}")
+                  continue
+              seen.add((h,a))
+              dates.append(day)
+              hg,ag = map(int,s.groups())
+              for c,gf,ga in ((h,hg,ag),(a,ag,hg)):
+                  t = totals[c]
+                  t["p"] += 1
+                  t["gf"] += gf
+                  t["ga"] += ga
+                  t["gd"] += gf-ga
+                  t["w" if gf>ga else "d" if gf==ga else "l"] += 1
+                  t["pts"] += 3 if gf>ga else 1 if gf==ga else 0
+          rows = data["leagueTable"]
+          names = [ALIASES.get(x["team"],x["team"]) for x in rows]
+          if len(names)!=22 or set(names)!=clubs:
+              errors.append("Incomplete or duplicate standings clubs")
+          for row,c in zip(rows,names):
+              if c not in totals: continue
+              for k,v in totals[c].items():
+                  if row.get(k) is None or int(row[k])!=v:
+                      errors.append(f"{c} {k}: standings={row.get(k)} matrix={v}")
+          report = dict(status="PASS" if not errors else "FAIL",scope="internal matrix versus standings arithmetic; not independent source approval",revision=hashlib.sha256(path.read_bytes()).hexdigest(),commit=os.environ.get("GITHUB_SHA"),updated=data.get("updated"),matches=len(seen),latestResult=max(dates,default=None),clubCount=len(rows),errors=errors,leagueTable=rows,recentResults=[m for m in data["results"] if m.get("date","")>= "2026-11-23"])
+          Path("public/verification.json").write_text(json.dumps(report,indent=2))
+          print(json.dumps(report,indent=2))
+          if errors: raise SystemExit("Refusing to deploy inconsistent league data")
+          PY
+
+      - name: Retain league verification report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: league-verification
+          path: public/verification.json
+          if-no-files-found: warn
+
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 

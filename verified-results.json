@@ -1,12 +1,23 @@
 {
-  "checkedAt": "2026-11-30",
+  "checkedAt": "2026-12-05",
   "source": "Southern League final results screenshot supplied 14 November 2026",
   "sourceUrls": [
     "https://www.southern-football-league.co.uk/results",
     "https://www.southern-football-league.co.uk/match/6a5a1bf6ce9ef452b61f442d",
-    "https://www.southern-football-league.co.uk/live"
+    "https://www.southern-football-league.co.uk/live",
+    "https://www.southern-football-league.co.uk/match/6a5a1aacce9ef452b61f42e1",
+    "https://www.southern-football-league.co.uk/match/6a5a1d2ace9ef452b61f455d",
+    "https://www.southern-football-league.co.uk/match/6a5a1d2ace9ef452b61f455e",
+    "https://www.southern-football-league.co.uk/match/6a5a1d2ace9ef452b61f455f",
+    "https://www.southern-football-league.co.uk/match/6a5a1d2ace9ef452b61f4560",
+    "https://www.southern-football-league.co.uk/match/6a5a1d2ace9ef452b61f4561",
+    "https://www.southern-football-league.co.uk/match/6a5a1d2ace9ef452b61f4562",
+    "https://www.southern-football-league.co.uk/match/6a5a1d2ace9ef452b61f4563",
+    "https://www.southern-football-league.co.uk/match/6a5a1d2ace9ef452b61f4564",
+    "https://www.southern-football-league.co.uk/match/6a5a1d2ace9ef452b61f4565",
+    "https://www.southern-football-league.co.uk/match/6a5a1d2ace9ef452b61f4566"
   ],
-  "note": "14 November completed Division One South results included. Weymouth FC v Sporting Club Inkberrow postponed and excluded from results and table. Official Southern League API match 6a5a1cc3ce9ef452b61f4539 confirms Willand v Exmouth 1-1 on 28 November, not 31 October; replace by home/away pairing, not duplicate.",
+  "note": "14 November completed Division One South results included. Weymouth FC v Sporting Club Inkberrow postponed and excluded from results and table. Official Southern League API match 6a5a1cc3ce9ef452b61f4539 confirms Willand v Exmouth 1-1 on 28 November, not 31 October; replace by home/away pairing, not duplicate. 5 December: all eleven full-time results verified via Southern League API audit run 47548044544, all 22 clubs represented. Retain independent league-table reconciliation gate.",
   "results": [
     {
       "date": "2026-10-27",
@@ -217,6 +228,72 @@
       "home": "Willand Rovers",
       "away": "Exmouth Town",
       "score": "1-1"
+    },
+    {
+      "date": "2026-12-05",
+      "home": "Hartpury",
+      "away": "Bideford",
+      "score": "0-1"
+    },
+    {
+      "date": "2026-12-05",
+      "home": "Bishops Cleeve",
+      "away": "Weymouth FC",
+      "score": "3-3"
+    },
+    {
+      "date": "2026-12-05",
+      "home": "Bristol Manor Farm",
+      "away": "Paulton Rovers",
+      "score": "0-1"
+    },
+    {
+      "date": "2026-12-05",
+      "home": "Exmouth Town",
+      "away": "Dorchester",
+      "score": "3-0"
+    },
+    {
+      "date": "2026-12-05",
+      "home": "Hungerford",
+      "away": "Barnstaple Town",
+      "score": "5-0"
+    },
+    {
+      "date": "2026-12-05",
+      "home": "Melksham Town",
+      "away": "Sporting Club Inkberrow",
+      "score": "0-6"
+    },
+    {
+      "date": "2026-12-05",
+      "home": "Portland Utd",
+      "away": "Willand Rovers",
+      "score": "1-1"
+    },
+    {
+      "date": "2026-12-05",
+      "home": "Shaftesbury",
+      "away": "Larkhall Athletic",
+      "score": "2-1"
+    },
+    {
+      "date": "2026-12-05",
+      "home": "Slimbridge AFC",
+      "away": "Falmouth Town",
+      "score": "0-2"
+    },
+    {
+      "date": "2026-12-05",
+      "home": "Tiverton Town",
+      "away": "Swindon SM",
+      "score": "2-5"
+    },
+    {
+      "date": "2026-12-05",
+      "home": "Westbury",
+      "away": "Worcester Raiders",
+      "score": "3-0"
     }
   ]
 }

@@ -10,10 +10,12 @@ from __future__ import annotations
 
 import csv
 import html
+import hashlib
 import json
 import re
 import sys
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from pathlib import Path
 
 import requests
@@ -230,6 +232,86 @@ def load_previous() -> dict:
         return {}
 
 
+PUBLISHED_ROOT = "https://nickabull.github.io/Tiverton-Town-Get-Results/"
+OFFICIAL_COLLECTOR = "https://tivvy-live-collector.nickabull.workers.dev/live"
+
+
+def standings_from_results(results: list[dict]) -> list[dict]:
+    """Reconcile all 22 clubs and reject invalid or duplicate league pairings."""
+    totals = {team: dict(team=team, p=0, w=0, d=0, l=0, gf=0, ga=0, gd=0, pts=0)
+              for team in NAMES.values()}
+    seen = set()
+    for row in results:
+        home, away, score, day = (row[k] for k in ("home", "away", "score", "date"))
+        if home not in totals or away not in totals or home == away or (home, away) in seen or not SCORE_RE.fullmatch(score):
+            raise ValueError(f"Invalid or duplicate league pairing: {row}")
+        datetime.strptime(day, "%Y-%m-%d")
+        seen.add((home, away))
+        hg, ag = map(int, SCORE_RE.fullmatch(score).groups())
+        for name, gf, ga in ((home, hg, ag), (away, ag, hg)):
+            t = totals[name]
+            t["p"] += 1
+            t["gf"] += gf
+            t["ga"] += ga
+            t["gd"] += gf - ga
+            t["w" if gf > ga else "d" if gf == ga else "l"] += 1
+            t["pts"] += 3 if gf > ga else 1 if gf == ga else 0
+    rows = sorted(totals.values(), key=lambda r: (-r["pts"], -r["gd"], -r["gf"], r["team"]))
+    for pos, row in enumerate(rows, 1):
+        row["pos"] = pos
+    return rows
+
+
+def verified_published_snapshot():
+    """Recover the last deployed artefact only when its publication report matches."""
+    raw = requests.get(PUBLISHED_ROOT + "data.json", headers={"Cache-Control":"no-cache"}, timeout=20)
+    report = requests.get(PUBLISHED_ROOT + "verification.json", headers={"Cache-Control":"no-cache"}, timeout=20)
+    raw.raise_for_status()
+    report.raise_for_status()
+    data, proof = raw.json(), report.json()
+    if proof.get("status") != "PASS" or proof.get("revision") != hashlib.sha256(raw.content).hexdigest():
+        raise RuntimeError("Published snapshot and verification report do not match")
+    previous = standings_from_results(data["results"])
+    saved = {ALIASES.get(r["team"],r["team"]):r for r in data["leagueTable"]}
+    if len(saved) != 22 or proof.get("matches") != len(data["results"]):
+        raise RuntimeError("Published baseline is incomplete")
+    for row in previous:
+        if any(int(saved[row["team"]][k]) != row[k] for k in ("p","w","d","l","gf","ga","gd","pts")):
+            raise RuntimeError("Published baseline standings disagree with its results")
+    return data
+
+
+def merge_official_finals(previous, payload, day):
+    """Only accept unique, exact Division One South FullTime scores for this date."""
+    md = payload["matchday"]
+    checked = datetime.fromisoformat(md["checkedAt"].replace("Z","+00:00"))
+    now = datetime.now(timezone.utc)
+    if (payload.get("status") != "ok" or md.get("status") != "ok" or
+        md.get("source") != "Southern League public match API" or
+        md.get("date") != day or abs((now - checked).total_seconds()) > 1800):
+        raise RuntimeError("Official collector is stale or not for this matchday")
+    lookup = {(r["home"],r["away"]):dict(r) for r in previous}
+    seen = set()
+    fixtures = list(md.get("matches") or [])
+    if md.get("featured"):
+        fixtures.append(md["featured"])
+    for f in fixtures:
+        if f.get("competition") != "onesouth" or f.get("status") != "FullTime":
+            continue
+        home, away = (ALIASES.get(f[k],f[k]) for k in ("home","away"))
+        h,a = f["score"]["home"],f["score"]["away"]
+        if home not in NAMES.values() or away not in NAMES.values() or home == away or type(h) is not int or type(a) is not int or min(h,a) < 0:
+            raise RuntimeError("Invalid official final")
+        candidate = dict(date=day,home=home,away=away,score=f"{h}-{a}")
+        pair=(home,away)
+        if pair in lookup and lookup[pair] != candidate:
+            raise RuntimeError(f"Official final conflicts with established result: {candidate}")
+        lookup[pair]=candidate
+        seen.add(pair)
+    print(f"Verified collector finals for {day}: {len(seen)}")
+    return list(lookup.values())
+
+
 def apply_verified_results(results: list[dict]) -> list[dict]:
     """Retain confirmed finals while secondary sources catch up after a match."""
     seed = json.loads((ROOT / "verified-results.json").read_text(encoding="utf-8"))
@@ -436,13 +518,22 @@ def build_xlsx(results: list[dict], league: list[dict]) -> None:
 
 def main() -> int:
     prev = load_previous()
+    official_fallback = False
     try:
         results = parse_match_grid(get(SOURCE_URL))
         add_dates(results)
     except Exception as exc:
         print(f"Results update failed: {exc}", file=sys.stderr)
-        results = prev.get("results", [])
-        if not results:
+        try:
+            prev = verified_published_snapshot()
+            day = datetime.now(ZoneInfo("Europe/London")).date().isoformat()
+            response = requests.get(OFFICIAL_COLLECTOR, params={"date":day},
+                                    headers={"Cache-Control":"no-cache"}, timeout=30)
+            response.raise_for_status()
+            results = merge_official_finals(prev["results"], response.json(), day)
+            official_fallback = True
+        except Exception as fallback_error:
+            print(f"Verified official fallback unavailable: {fallback_error}", file=sys.stderr)
             return 1
 
     league_source = OFFICIAL_LEAGUE_TABLE_URL
@@ -462,7 +553,27 @@ def main() -> int:
 
     results = apply_verified_results(results)
     results = add_published_tivvy_finals(results)
-    league, advanced_dates = advance_table(league, results, ALIASES)
+    if official_fallback:
+        # Only the verified published scores and fresh confirmed finals can advance
+        # this baseline. Do not allow an old override to amend a past result silently.
+        baseline = {(r["home"],r["away"]):r for r in prev["results"]}
+        current = {(r["home"],r["away"]):r for r in results}
+        if any(current.get(pair) != row for pair,row in baseline.items()):
+            raise RuntimeError("Fallback would alter already published historical results")
+        if len(current) != len(results):
+            raise RuntimeError("Duplicate league pairing in fallback")
+        derived = standings_from_results(results)
+        # Respect official standings order if all club totals independently agree.
+        by_team = {ALIASES.get(r["team"],r["team"]):r for r in league}
+        agrees = len(by_team) == 22 and all(
+            by_team.get(r["team"]) and all(by_team[r["team"]].get(k) == r[k]
+            for k in ("p","w","d","l","gf","ga","gd","pts")) for r in derived)
+        if not agrees:
+            league = derived
+            league_source = "Last verified published results plus Southern League confirmed full-time scores"
+        advanced_dates = sorted({r["date"] for pair,r in current.items() if pair not in baseline})
+    else:
+        league, advanced_dates = advance_table(league, results, ALIASES)
     if advanced_dates:
         print('Standings reconciled with completed results: ' + ', '.join(advanced_dates))
     # An editor-verified official 11 Nov snapshot is the minimum safe table
@@ -517,7 +628,7 @@ def main() -> int:
         "results":results,
         "leagueTable":league,
         "updated":datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
-        "source":SOURCE_URL,
+        "source":(OFFICIAL_COLLECTOR if official_fallback else SOURCE_URL),
         "leagueSource":("editor-verified 11 Nov 2026 official standings" if verified_standings_used else league_source),
         "leagueReconciledResultDates":advanced_dates,
         "verifiedLeagueSnapshotAsOf":("2026-11-11" if verified_standings_used else None),

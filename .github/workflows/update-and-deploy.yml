@@ -37,6 +37,9 @@ jobs:
       - name: Install updater dependencies
         run: pip install -r requirements.txt
 
+      - name: Test verified full-time fallback
+        run: python scripts/test_official_fallback.py
+
       - name: Fetch results and build downloads
         run: python update_online.py
 

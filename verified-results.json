@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-12",
+  "checkedAt": "2026-12-26",
   "source": "Southern League final results screenshot supplied 14 November 2026",
   "sourceUrls": [
     "https://slc-www.southern-football-league.co.uk/match/6a5a1d2ace9ef452b61f4589",
@@ -18,9 +18,11 @@
     "https://www.southern-football-league.co.uk/match/6a5a1d2ace9ef452b61f4565",
     "https://www.southern-football-league.co.uk/match/6a5a1d2ace9ef452b61f4566",
     "https://slc-www.southern-football-league.co.uk/overview/divonesouth",
-    "https://slc-www.southern-football-league.co.uk/match/6a5a1d2ace9ef452b61f4592"
+    "https://slc-www.southern-football-league.co.uk/match/6a5a1d2ace9ef452b61f4592",
+    "https://tivvy-live-collector.nickabull.workers.dev/live?date=2026-12-26",
+    "https://www.southern-football-league.co.uk/match/6a5a1da9ce9ef452b61f45ea"
   ],
-  "note": "14 November completed Division One South results included. Weymouth FC v Sporting Club Inkberrow postponed and excluded from results and table. Official Southern League API match 6a5a1cc3ce9ef452b61f4539 confirms Willand v Exmouth 1-1 on 28 November, not 31 October; replace by home/away pairing, not duplicate. 5 December: all eleven full-time results verified via Southern League API audit run 47548044544, all 22 clubs represented. Retain independent league-table reconciliation gate. 12 December: ten full-time results verified in the official Division One South overview. Do not infer results for the other two clubs.",
+  "note": "14 November completed Division One South results included. Weymouth FC v Sporting Club Inkberrow postponed and excluded from results and table. Official Southern League API match 6a5a1cc3ce9ef452b61f4539 confirms Willand v Exmouth 1-1 on 28 November, not 31 October; replace by home/away pairing, not duplicate. 5 December: all eleven full-time results verified via Southern League API audit run 47548044544, all 22 clubs represented. Retain independent league-table reconciliation gate. 12 December: ten full-time results verified in the official Division One South overview. Do not infer results for the other two clubs. 26 December: Tiverton Town 3–2 Willand Rovers, official collector FullTime and club full-time announcement confirmed. Other matches added only as confirmed.",
   "results": [
     {
       "date": "2026-10-27",
@@ -357,6 +359,12 @@
       "home": "Tiverton Town",
       "away": "Slimbridge AFC",
       "score": "1-0"
+    },
+    {
+      "date": "2026-12-26",
+      "home": "Tiverton Town",
+      "away": "Willand Rovers",
+      "score": "3-2"
     }
   ]
 }
